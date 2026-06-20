@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HECA: Face & Text Blur</title>
+  <meta name="description" content="AI-powered face, text, and logo anonymization for construction site images." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    /* ===== RESET & BASE ===== */
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg:         #09090f;
+      --bg-2:       #0f0f1a;
+      --bg-card:    #13131f;
+      --bg-hover:   #1a1a2e;
+      --border:     rgba(100, 100, 160, 0.18);
+      --border-glow:rgba(99, 102, 241, 0.40);
+      --accent:     #6366f1;
+      --accent-2:   #8b5cf6;
+      --accent-3:   #06b6d4;
+      --success:    #10b981;
+      --warning:    #f59e0b;
+      --danger:     #ef4444;
+      --text-1:     #f1f1f8;
+      --text-2:     #a1a1c1;
+      --text-3:     #5c5c80;
+      --radius-sm:  8px;
+      --radius:     14px;
+      --radius-lg:  20px;
+      --shadow:     0 8px 40px rgba(0,0,0,.6);
+      --shadow-glow:0 0 40px rgba(99,102,241,.20);
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text-1);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ===== BACKGROUND GRID ===== */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image:
+        linear-gradient(rgba(99,102,241,.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(99,102,241,.04) 1px, transparent 1px);
+      background-size: 50px 50px;
+      pointer-events: none; z-index: 0;
+    }
+
+    /* ===== AMBIENT ORB ===== */
+    .orb {
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(120px);
+      pointer-events: none;
+      z-index: 0;
+      animation: orbFloat 8s ease-in-out infinite alternate;
+    }
+    .orb-1 { width: 500px; height: 500px; top: -150px; left: -100px;
+              background: radial-gradient(circle, rgba(99,102,241,.25) 0%, transparent 70%); }
+    .orb-2 { width: 400px; height: 400px; bottom: -100px; right: -80px;
+              background: radial-gradient(circle, rgba(6,182,212,.20) 0%, transparent 70%);
+              animation-delay: -4s; }
+    @keyframes orbFloat { from { transform: translate(0,0) scale(1); } to { transform: translate(30px,20px) scale(1.08); } }
+
+    /* ===== LAYOUT ===== */
+    .container { position: relative; z-index: 1; max-width: 960px; margin: 0 auto; padding: 0 24px; }
+
+    /* ===== HEADER ===== */
+    header {
+      padding: 32px 0 24px;
+      text-align: center;
+    }
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: rgba(99,102,241,.12); border: 1px solid rgba(99,102,241,.25);
+      color: var(--accent); font-size: 11px; font-weight: 600;
+      letter-spacing: .08em; text-transform: uppercase;
+      padding: 5px 12px; border-radius: 50px; margin-bottom: 20px;
+    }
+    .badge-dot { width: 6px; height: 6px; background: var(--accent); border-radius: 50%;
+                 animation: pulse 2s ease-in-out infinite; }
+    @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(.8)} }
+
+    h1 {
+      font-size: clamp(2rem, 5vw, 3.2rem);
+      font-weight: 900;
+      letter-spacing: -.03em;
+      background: linear-gradient(135deg, #fff 30%, var(--accent) 70%, var(--accent-3) 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text;
+      line-height: 1.1;
+      margin-bottom: 14px;
+    }
+    .subtitle {
+      color: var(--text-2); font-size: 1rem; font-weight: 400;
+      max-width: 520px; margin: 0 auto; line-height: 1.6;
+    }
+
+    /* ===== CONTROLS CARD ===== */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 28px;
+      margin-bottom: 20px;
+      box-shadow: var(--shadow);
+      transition: border-color .2s;
+    }
+    .card:hover { border-color: var(--border-glow); }
+
+    /* ===== TOGGLE SWITCHES ===== */
+    .toggles-row {
+      display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 24px;
+    }
+    .toggle-chip {
+      display: flex; align-items: center; gap: 10px;
+      background: var(--bg-2); border: 1px solid var(--border);
+      border-radius: 50px; padding: 8px 16px;
+      cursor: pointer; user-select: none;
+      transition: all .2s; font-size: 13px; font-weight: 500;
+    }
+    .toggle-chip:hover { border-color: var(--accent); background: var(--bg-hover); }
+    .toggle-chip.active { border-color: var(--accent); background: rgba(99,102,241,.12); color: var(--accent); }
+
+    .toggle-chip input { display: none; }
+    .chip-icon { font-size: 16px; }
+
+    /* ===== DROPZONE ===== */
+    #dropzone {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius-lg);
+      min-height: 220px;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 14px;
+      cursor: pointer;
+      transition: all .25s;
+      position: relative;
+      overflow: hidden;
+    }
+    #dropzone:hover, #dropzone.drag-over {
+      border-color: var(--accent);
+      background: rgba(99,102,241,.06);
+      box-shadow: var(--shadow-glow);
+    }
+    #dropzone.has-image { border-style: solid; border-color: var(--accent-2); min-height: 320px; }
+
+    .dz-icon { font-size: 48px; opacity: .4; transition: transform .3s, opacity .3s; }
+    #dropzone:hover .dz-icon { transform: scale(1.1); opacity: .7; }
+    .dz-label { font-size: .95rem; color: var(--text-2); font-weight: 500; }
+    .dz-sublabel { font-size: .78rem; color: var(--text-3); }
+    .dz-btn {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #fff; border: none; border-radius: var(--radius-sm);
+      padding: 10px 22px; font-size: .85rem; font-weight: 600;
+      cursor: pointer; transition: opacity .2s, transform .15s;
+    }
+    .dz-btn:hover { opacity: .9; transform: translateY(-1px); }
+    #fileInput { display: none; }
+
+    /* Preview inside dropzone */
+    #previewImg {
+      max-width: 100%; max-height: 300px; border-radius: var(--radius);
+      object-fit: contain; display: none;
+    }
+    .preview-meta { font-size: 12px; color: var(--text-3); font-family: 'JetBrains Mono', monospace; }
+
+    /* ===== PROCESS BUTTON ===== */
+    #processBtn {
+      width: 100%; padding: 16px;
+      background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 50%, var(--accent-3) 100%);
+      background-size: 200% 200%;
+      border: none; border-radius: var(--radius);
+      color: #fff; font-size: 1rem; font-weight: 700;
+      cursor: pointer; letter-spacing: .01em;
+      transition: all .3s;
+      position: relative; overflow: hidden;
+      margin-top: 20px;
+    }
+    #processBtn:disabled { opacity: .45; cursor: not-allowed; }
+    #processBtn:not(:disabled):hover {
+      background-position: right center;
+      transform: translateY(-2px);
+      box-shadow: 0 8px 30px rgba(99,102,241,.5);
+    }
+    #processBtn::after {
+      content: ''; position: absolute; inset: 0;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,.1), transparent);
+      transform: translateX(-100%);
+      transition: transform .5s;
+    }
+    #processBtn:not(:disabled):hover::after { transform: translateX(100%); }
+
+    /* ===== PROGRESS ===== */
+    #progressSection { display: none; }
+    .progress-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .progress-label { font-size: .9rem; font-weight: 600; }
+    .progress-pct { font-size: .85rem; color: var(--accent); font-family: 'JetBrains Mono', monospace; }
+    .progress-track {
+      height: 8px; background: var(--bg-2); border-radius: 50px; overflow: hidden; margin-bottom: 8px;
+    }
+    .progress-fill {
+      height: 100%; width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--accent-3));
+      border-radius: 50px;
+      transition: width .4s ease;
+      box-shadow: 0 0 12px rgba(99,102,241,.5);
+    }
+    .stage-text { font-size: .78rem; color: var(--text-3); font-family: 'JetBrains Mono', monospace; }
+
+    /* ===== RESULT SECTION ===== */
+    #resultSection { display: none; }
+    .result-header {
+      display: flex; align-items: center; gap: 10px; margin-bottom: 20px;
+    }
+    .result-icon { font-size: 28px; }
+    .result-title { font-size: 1.3rem; font-weight: 800; }
+    .result-subtitle { font-size: .85rem; color: var(--text-2); }
+
+    /* Stats row */
+    .stats-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 24px; }
+    .stat-card {
+      background: var(--bg-2); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px;
+      text-align: center;
+    }
+    .stat-num { font-size: 2rem; font-weight: 900; line-height: 1; margin-bottom: 4px; }
+    .stat-label { font-size: .72rem; color: var(--text-2); text-transform: uppercase; letter-spacing: .06em; }
+    .stat-face .stat-num { color: var(--accent); }
+    .stat-text .stat-num { color: var(--accent-2); }
+    .stat-logo .stat-num { color: var(--accent-3); }
+
+    /* Before / After comparison */
+    .comparison-label {
+      font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .08em;
+      color: var(--text-3); margin-bottom: 8px;
+    }
+    .comparison-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px; }
+    .comparison-panel { position: relative; }
+    .comparison-img {
+      width: 100%; border-radius: var(--radius); object-fit: cover;
+      max-height: 300px; background: var(--bg-2);
+      display: block;
+    }
+    .comparison-tag {
+      position: absolute; top: 10px; left: 10px;
+      background: rgba(0,0,0,.7); backdrop-filter: blur(8px);
+      color: #fff; font-size: 11px; font-weight: 700;
+      padding: 4px 10px; border-radius: 50px; letter-spacing: .05em;
+    }
+    .comparison-tag.after { background: rgba(99,102,241,.8); }
+
+    /* Download button */
+    #downloadBtn {
+      width: 100%; padding: 14px;
+      background: linear-gradient(135deg, var(--success), #059669);
+      border: none; border-radius: var(--radius);
+      color: #fff; font-size: .95rem; font-weight: 700;
+      cursor: pointer; letter-spacing: .01em;
+      transition: all .2s;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    #downloadBtn:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(16,185,129,.4); }
+
+    /* Reset */
+    #resetBtn {
+      width: 100%; padding: 11px;
+      background: transparent; border: 1px solid var(--border);
+      border-radius: var(--radius); color: var(--text-2);
+      font-size: .85rem; font-weight: 500; cursor: pointer;
+      transition: all .2s; margin-top: 10px;
+    }
+    #resetBtn:hover { border-color: var(--text-2); color: var(--text-1); }
+
+    /* ===== ERROR ===== */
+    #errorSection { display: none; }
+    .error-box {
+      background: rgba(239,68,68,.08); border: 1px solid rgba(239,68,68,.25);
+      border-radius: var(--radius); padding: 16px 20px;
+      display: flex; gap: 12px; align-items: flex-start;
+    }
+    .error-icon { font-size: 20px; flex-shrink: 0; }
+    .error-msg { font-size: .85rem; color: #fca5a5; line-height: 1.5; }
+
+    /* ===== HOW IT WORKS ===== */
+    .how-section { margin: 12px 0 40px; }
+    .how-title { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; color: var(--text-3); margin-bottom: 12px; }
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .step {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 14px 16px;
+      transition: border-color .2s;
+    }
+    .step:hover { border-color: var(--border-glow); }
+    .step-num { font-size: .65rem; font-weight: 700; color: var(--accent); letter-spacing: .1em; text-transform: uppercase; margin-bottom: 6px; }
+    .step-icon { font-size: 22px; margin-bottom: 6px; }
+    .step-name { font-size: .82rem; font-weight: 600; margin-bottom: 3px; }
+    .step-desc { font-size: .72rem; color: var(--text-3); line-height: 1.5; }
+
+    /* ===== FOOTER ===== */
+    footer { text-align: center; padding: 20px; color: var(--text-3); font-size: .75rem; }
+
+    /* ===== ANIMATIONS ===== */
+    @keyframes fadeSlideIn { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+    .animate-in { animation: fadeSlideIn .4s ease forwards; }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spin { display: inline-block; animation: spin 1s linear infinite; }
+
+    /* ===== RESPONSIVE ===== */
+    @media (max-width: 600px) {
+      .steps { grid-template-columns: 1fr; }
+      .comparison-grid { grid-template-columns: 1fr; }
+      .stats-row { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="orb orb-1"></div>
+<div class="orb orb-2"></div>
+
+<div class="container">
+  <header>
+    <div class="badge"><span class="badge-dot"></span> HECA Project · Privacy Tool</div>
+    <h1>Face & Text<br>Blur Engine</h1>
+    <p class="subtitle">AI-powered anonymization for construction site images. Blurs faces, text, and logos while keeping everything else sharp.</p>
+  </header>
+
+  <!-- Main Upload Card -->
+  <div class="card animate-in">
+
+    <!-- Toggle Options -->
+    <div class="toggles-row">
+      <label class="toggle-chip active" id="chip-face">
+        <input type="checkbox" id="tog-face" checked>
+        <span class="chip-icon">👤</span> Blur Faces
+      </label>
+      <label class="toggle-chip active" id="chip-text">
+        <input type="checkbox" id="tog-text" checked>
+        <span class="chip-icon">🔤</span> Blur Text
+      </label>
+      <label class="toggle-chip active" id="chip-logo">
+        <input type="checkbox" id="tog-logo" checked>
+        <span class="chip-icon">🔵</span> Blur Logos
+      </label>
+    </div>
+
+    <!-- Dropzone -->
+    <div id="dropzone">
+      <img id="previewImg" src="" alt="preview" />
+      <div id="dzPlaceholder">
+        <div class="dz-icon">📤</div>
+        <div class="dz-label">Drop your image here</div>
+        <div class="dz-sublabel">JPG, PNG, WEBP, BMP supported</div>
+        <button class="dz-btn" onclick="document.getElementById('fileInput').click()">Choose File</button>
+      </div>
+      <div id="dzMeta" style="display:none" class="preview-meta"></div>
+    </div>
+    <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp,image/bmp" />
+
+    <button id="processBtn" disabled>Select an image to start</button>
+  </div>
+
+  <!-- Progress Card -->
+  <div class="card animate-in" id="progressSection">
+    <div class="progress-header">
+      <span class="progress-label">⚙️ Processing...</span>
+      <span class="progress-pct" id="pctLabel">0%</span>
+    </div>
+    <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+    <div class="stage-text" id="stageText">Initializing...</div>
+  </div>
+
+  <!-- Error Card -->
+  <div class="card animate-in" id="errorSection">
+    <div class="error-box">
+      <span class="error-icon">⚠️</span>
+      <div class="error-msg" id="errorMsg">Something went wrong.</div>
+    </div>
+    <button id="resetBtnErr" onclick="resetApp()" style="margin-top:14px;width:100%;padding:11px;background:transparent;border:1px solid rgba(239,68,68,.3);border-radius:var(--radius);color:#fca5a5;font-size:.85rem;cursor:pointer;">Try Again</button>
+  </div>
+
+  <!-- Result Card -->
+  <div class="card animate-in" id="resultSection">
+    <div class="result-header">
+      <span class="result-icon">✅</span>
+      <div>
+        <div class="result-title">Anonymization Complete</div>
+        <div class="result-subtitle">Image processed successfully. Ready to download.</div>
+      </div>
+    </div>
+
+    <div class="stats-row">
+      <div class="stat-card stat-face">
+        <div class="stat-num" id="faceCount">0</div>
+        <div class="stat-label">Faces Blurred</div>
+      </div>
+      <div class="stat-card stat-text">
+        <div class="stat-num" id="textCount">0</div>
+        <div class="stat-label">Text Regions</div>
+      </div>
+      <div class="stat-card stat-logo">
+        <div class="stat-num" id="logoCount">0</div>
+        <div class="stat-label">Logos Blurred</div>
+      </div>
+    </div>
+
+    <p class="comparison-label">Before / After Comparison</p>
+    <div class="comparison-grid">
+      <div class="comparison-panel">
+        <img id="beforeImg" class="comparison-img" src="" alt="Original" />
+        <span class="comparison-tag">BEFORE</span>
+      </div>
+      <div class="comparison-panel">
+        <img id="afterImg" class="comparison-img" src="" alt="Blurred" />
+        <span class="comparison-tag after">AFTER</span>
+      </div>
+    </div>
+
+    <button id="downloadBtn" onclick="downloadResult()">
+      <span>⬇</span> Download Blurred Image
+    </button>
+    <button id="resetBtn" onclick="resetApp()">↩ Process Another Image</button>
+  </div>
+
+  <!-- How It Works -->
+  <div class="how-section">
+    <div class="how-title">How it works</div>
+    <div class="steps">
+      <div class="step">
+        <div class="step-num">Step 01</div>
+        <div class="step-icon">🧠</div>
+        <div class="step-name">Triple Face Detection</div>
+        <div class="step-desc">MediaPipe + OpenCV DNN + Haar cascade, merged and deduplicated via NMS</div>
+      </div>
+      <div class="step">
+        <div class="step-num">Step 02</div>
+        <div class="step-icon">🔤</div>
+        <div class="step-name">EasyOCR Text Detection</div>
+        <div class="step-desc">3 image variants analysed, all readable text blurred aggressively</div>
+      </div>
+      <div class="step">
+        <div class="step-num">Step 03</div>
+        <div class="step-icon">🎯</div>
+        <div class="step-name">Elliptical Face Blur</div>
+        <div class="step-desc">Pixelation + multi-pass Gaussian on an elliptical mask, fully unrecognizable</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer>HECA Project · IIT Madras &nbsp;·&nbsp; Privacy Anonymization Tool</footer>
+
+<script>
+  // ── State ──────────────────────────────────────────────────
+  let currentFile = null;
+  let currentJobId = null;
+  let pollInterval = null;
+
+  // ── Toggle chips ───────────────────────────────────────────
+  document.querySelectorAll('.toggle-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      const cb = chip.querySelector('input');
+      cb.checked = !cb.checked;
+      chip.classList.toggle('active', cb.checked);
+    });
+  });
+
+  // ── Dropzone drag events ───────────────────────────────────
+  const dz = document.getElementById('dropzone');
+
+  dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag-over'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('drag-over'));
+  dz.addEventListener('drop', e => {
+    e.preventDefault(); dz.classList.remove('drag-over');
+    const f = e.dataTransfer.files[0];
+    if (f) setFile(f);
+  });
+  dz.addEventListener('click', (e) => {
+    if (e.target.tagName !== 'BUTTON') document.getElementById('fileInput').click();
+  });
+  document.getElementById('fileInput').addEventListener('change', e => {
+    if (e.target.files[0]) setFile(e.target.files[0]);
+  });
+
+  function setFile(file) {
+    currentFile = file;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const img = document.getElementById('previewImg');
+      img.src = ev.target.result;
+      img.style.display = 'block';
+      document.getElementById('dzPlaceholder').style.display = 'none';
+      document.getElementById('dzMeta').style.display = 'block';
+      document.getElementById('dzMeta').textContent =
+        `${file.name}  ·  ${(file.size / 1024 / 1024).toFixed(2)} MB`;
+      dz.classList.add('has-image');
+    };
+    reader.readAsDataURL(file);
+
+    const btn = document.getElementById('processBtn');
+    btn.disabled = false;
+    btn.textContent = '🚀  Start Anonymization';
+  }
+
+  // ── Process ────────────────────────────────────────────────
+  document.getElementById('processBtn').addEventListener('click', async () => {
+    if (!currentFile) return;
+
+    const blurFaces = document.getElementById('tog-face').checked;
+    const blurText  = document.getElementById('tog-text').checked;
+    const blurLogos = document.getElementById('tog-logo').checked;
+
+    if (!blurFaces && !blurText && !blurLogos) {
+      alert('Please select at least one blur option.');
+      return;
+    }
+
+    // UI: show progress
+    document.getElementById('processBtn').disabled = true;
+    document.getElementById('processBtn').innerHTML = '<span class="spin">⚙️</span>  Uploading...';
+    document.getElementById('progressSection').style.display = 'block';
+    document.getElementById('resultSection').style.display   = 'none';
+    document.getElementById('errorSection').style.display    = 'none';
+    setProgress(5, 'Uploading image...');
+
+    const fd = new FormData();
+    fd.append('image', currentFile);
+    fd.append('blur_faces', blurFaces);
+    fd.append('blur_text',  blurText);
+    fd.append('blur_logos', blurLogos);
+
+    try {
+      const res  = await fetch('/upload', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+
+      currentJobId = data.job_id;
+      document.getElementById('processBtn').innerHTML = '<span class="spin">⚙️</span>  Processing...';
+      pollProgress();
+    } catch (err) {
+      showError(err.message);
+    }
+  });
+
+  function pollProgress() {
+    pollInterval = setInterval(async () => {
+      try {
+        const res  = await fetch(`/status/${currentJobId}`);
+        const data = await res.json();
+
+        setProgress(data.progress || 0, data.stage || '');
+
+        if (data.status === 'done') {
+          clearInterval(pollInterval);
+          showResult(data);
+        } else if (data.status === 'error') {
+          clearInterval(pollInterval);
+          showError(data.error || 'Unknown error');
+        }
+      } catch (e) {
+        clearInterval(pollInterval);
+        showError('Lost connection to server.');
+      }
+    }, 600);
+  }
+
+  function setProgress(pct, stage) {
+    document.getElementById('progressFill').style.width = pct + '%';
+    document.getElementById('pctLabel').textContent = pct + '%';
+    document.getElementById('stageText').textContent = stage || '';
+  }
+
+  function showResult(data) {
+    document.getElementById('progressSection').style.display = 'none';
+    document.getElementById('resultSection').style.display   = 'block';
+    document.getElementById('processBtn').style.display      = 'none';
+
+    document.getElementById('faceCount').textContent = data.face_count ?? 0;
+    document.getElementById('textCount').textContent = data.text_count ?? 0;
+    document.getElementById('logoCount').textContent = data.logo_count ?? 0;
+
+    document.getElementById('beforeImg').src = `/preview/input/${currentJobId}?t=${Date.now()}`;
+    document.getElementById('afterImg').src  = `/preview/output/${currentJobId}?t=${Date.now()}`;
+  }
+
+  function showError(msg) {
+    document.getElementById('progressSection').style.display = 'none';
+    document.getElementById('errorSection').style.display    = 'block';
+    document.getElementById('errorMsg').textContent          = msg;
+    document.getElementById('processBtn').disabled           = false;
+    document.getElementById('processBtn').textContent        = '🚀  Try Again';
+  }
+
+  function downloadResult() {
+    if (!currentJobId) return;
+    window.location.href = `/download/${currentJobId}`;
+  }
+
+  function resetApp() {
+    currentFile  = null;
+    currentJobId = null;
+    clearInterval(pollInterval);
+
+    document.getElementById('previewImg').style.display = 'none';
+    document.getElementById('previewImg').src           = '';
+    document.getElementById('dzPlaceholder').style.display = 'flex';
+    document.getElementById('dzMeta').style.display         = 'none';
+    dz.classList.remove('has-image');
+
+    document.getElementById('fileInput').value          = '';
+    document.getElementById('processBtn').disabled      = true;
+    document.getElementById('processBtn').textContent   = 'Select an image to start';
+    document.getElementById('processBtn').style.display = 'block';
+    document.getElementById('progressSection').style.display = 'none';
+    document.getElementById('resultSection').style.display   = 'none';
+    document.getElementById('errorSection').style.display    = 'none';
+
+    setProgress(0, '');
+  }
+</script>
+
+</body>
+</html>

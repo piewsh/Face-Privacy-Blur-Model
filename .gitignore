@@ -1,0 +1,13 @@
+# Private test images
+*.JPG
+*.jpg
+*.jpeg
+*.png
+*.bmp
+!static/*.html
+uploads/
+outputs/
+__pycache__/
+*.pyc
+*.pt
+*.caffemodel
